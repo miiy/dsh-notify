@@ -23,9 +23,9 @@ below is the whole adaptation guide.
 | `request.questions[].question`, `request.agent.session.header` | same | the question notification degrades to the directory alone |
 | `ctx.on('session/disposed', …)` | same | a stale per-session entry is kept; memory only, no visible fault |
 | `ctx.credentials.resolve(ref)` / `.describe(ref)` / `.set(ref, value)` / `.unset(ref)` | `packages/credentials/dsh-credentials` (`CredentialRef` matches `^[A-Za-z_][A-Za-z0-9_]*$`) | channels stay off and the page shows "not configured" for every key |
-| `ctx.inject(['webServer'], …)` + `webServer.register({ kind: 'exact', path, handler })` | `packages/host/webserver` | the settings page and the browser channel both go dark; the OS, ntfy and Feishu channels keep working |
+| `ctx.inject(['webServer'], …)` + `webServer.register({ kind: 'exact', path, auth: 'required', handler })` | `packages/host/webserver` | the settings page and the browser channel both go dark; the OS, ntfy and Feishu channels keep working |
 | `export const inject = ['credentials']` | `@deepseek-ai/cordis` (property access outside the inject list throws `cannot get property "credentials" without inject`) | the whole plugin fails to activate and the settings page never appears |
-| `ctx.get('connection').requestRejection(request)` | `packages/client/connection` host side (`HostConnectionService`, the same fence `/api` uses) | the routes answer `503`; never remove the call, or the stream would hand turn data to an unauthenticated caller |
+| WebServer `auth: 'required'` admission | `packages/host/webserver` + `packages/client/connection` (credential and Host/Origin verification) | without it the stream would hand turn data to an unauthenticated caller; every plugin route declares this policy explicitly |
 
 | `ctx.effect` / `ctx.on('dispose')` | `@deepseek-ai/cordis` | the RPC channel or handlers stay mounted after a reload |
 | `ctx.logger.info` / `.warn` | `@deepseek-ai/cordis` | delivery happens but nothing is reported |
@@ -35,9 +35,8 @@ below is the whole adaptation guide.
 | ntfy JSON publish: `POST <baseUrl>` with `{ topic, title, message, priority }`, `Authorization: Bearer <token>` | ntfy server API | `ntfy answered <status>` in the log |
 | Feishu custom bot: `POST <baseUrl><token>` with `{ msg_type: 'text', content: { text } }`, optional `timestamp` + `sign` = base64(HMAC-SHA256(key: `<timestamp>\n<secret>`, data: '')) | Feishu open platform | `feishu answered code <code>` in the log; 19021 means the bot requires a sign secret |
 
-`connection.rpc.handle` is deliberately unused: on dsh 0.2.x it registers through the connection
-service's own Context, so a call from any plugin outside it fails and takes the rest of the plugin's
-setup with it. The page posts to `/dsh-notify/rpc` instead — one `POST`, one `{ endpoint, payload }`
+The Connection RPC registry is deliberately unused: the plugin mounts two ordinary WebServer routes
+with explicit `auth: 'required'` admission instead. The page posts to `/dsh-notify/rpc` — one `POST`, one `{ endpoint, payload }`
 body, one `{ ok, value }` / `{ ok, error: { message } }` envelope. Four endpoints ride it: `get`,
 `save`, `test`, and `seen`, the read receipt an open page posts when somebody touches it.
 
@@ -52,8 +51,7 @@ body, one `{ ok, value }` / `{ ok, error: { message } }` envelope. Four endpoint
 | `fetch('/dsh-notify/rpc', { method: 'POST' })` with the `{ ok, value }` / `{ ok, error: { message } }` envelope | the browser (`window.fetch`), same-origin, cookie included | the page shows the failure line and a retry button; check the network panel for `401`/`503` |
 | `@deepseek-ai/dsh-client-*` package names in `package.json` → `dsh.client.inject` | the shipped client packages | the row loads but its `inject` list is not satisfied; the page stays absent |
 | `new Notification(title, { body })` and `Notification.requestPermission()` | the browser (`window`) | the browser channel shows nothing; the page reports `unsupported` |
-| `webServer.register({ kind: 'exact', path, handler })` | `packages/host/webserver` (`UpgradeRoute`/`Route` registry; the SSE path is excluded from compression) | the stream route never mounts and the browser channel reports `no page is listening` |
-| `connection.requestRejection(request)` | `packages/client/connection` host side (`HostConnectionService`, same fence `/api` uses) | remove it and the stream leaks turns to an unauthenticated caller — keep the call even if the signature moves |
+| `webServer.register({ kind: 'exact', path, auth: 'required', handler })` | `packages/host/webserver` (`UpgradeRoute`/`Route` registry; the SSE path is excluded from compression) | the stream route never mounts and the browser channel reports `no page is listening`; a missing `required` policy would leak turns to an unauthenticated caller |
 | `new EventSource('/dsh-notify/events')` + `onopen` / `onmessage` / `onerror` | the browser (`window`) | the page stays on "Allowed, reconnecting." and never pops; the host still logs `browser failed: no page is listening` |
 | `ctx.get('sessions')` → `sessions.list.getSnapshot().byId[]` with `retainedBy.mainView` and `running` | `packages/api/session-controller` (`SessionListState`, the same `mainView` retention and running flag the workspace UI reads) | the page cannot tell which conversation is on screen, or whether its output has finished, so it posts no receipts and **no message is ever suppressed**; the reading gate silently becomes a no-op |
 | `pointerdown` / `wheel` / `touchmove` / `keydown` on `document`, `{ passive: true }` | the browser | receipts stop arriving: nothing is suppressed any more. These are the events a person makes; the GUI's own follow-the-output scrolling raises none of them, which is why the page listens for the causes rather than for `scroll` |

@@ -80,17 +80,10 @@ function fakeCredentials(initial = {}) {
 }
 
 /** Fake root Context: records handlers and mounts the plugin's two routes. */
-function createContext({ credentials = fakeCredentials(), reject = undefined, connection = true } = {}) {
+function createContext({ credentials = fakeCredentials() } = {}) {
   const handlers = new Map()
   const lines = []
   const routes = new Map()
-  const connectionService = connection
-    ? {
-        requestRejection() {
-          return reject
-        },
-      }
-    : undefined
   const scoped = {
     webServer: {
       register(registered) {
@@ -108,9 +101,6 @@ function createContext({ credentials = fakeCredentials(), reject = undefined, co
   const injected = []
   const ctx = {
     credentials,
-    get(name) {
-      return name === 'connection' ? connectionService : undefined
-    },
     inject(deps, callback) {
       injected.push(deps)
       callback(scoped)
@@ -720,15 +710,13 @@ const cases = [
     },
   },
   {
-    name: 'the stream route refuses a request the connection fence rejects',
+    name: 'both routes delegate admission to WebServer required policy',
     run: async () => {
-      await makeHome(BASE)
-      const booted = createContext({ reject: 403 })
-      await apply(booted.ctx)
-      const page = fakeResponse()
-      booted.route.handler({ method: 'GET' }, page)
-      assert.equal(page.status, 403)
-      assert.equal(page.frames.length, 0)
+      const booted = await boot(BASE, fakeCredentials())
+      for (const path of [RPC_PATH, EVENTS_PATH]) {
+        const route = booted.routes.get(path)
+        assert.equal(route.auth, 'required', `${path} does not require an admitted browser`)
+      }
     },
   },
   {
@@ -791,17 +779,6 @@ const cases = [
       await booted.routes.get(RPC_PATH).handler(fakeRequest('{ nope'), response)
       assert.equal(response.status, 400)
       assert.match(JSON.parse(response.body()).error.message, /not JSON/)
-    },
-  },
-  {
-    name: 'a route answers 503 when no connection service exists',
-    run: async () => {
-      await makeHome(BASE)
-      const booted = createContext({ connection: false })
-      await apply(booted.ctx)
-      const response = fakeResponse()
-      await booted.routes.get(RPC_PATH).handler(fakeRequest({ endpoint: 'get' }), response)
-      assert.equal(response.status, 503)
     },
   },
   {

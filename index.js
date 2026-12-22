@@ -126,28 +126,11 @@ export async function apply(ctx) {
   })
 
   // Both faces of the page are plain routes on the Host web server: the settings
-  // transport, and the event stream the browser channel pushes through. They are
-  // registered here rather than through `connection.rpc.handle`, which on this
-  // release only works inside the connection plugin's own scope. A profile
-  // without a web server (headless) simply has no page.
-  const fence = (handler) => (request, response) => {
-    // The same admission `/api` uses: cookie plus Host/Origin. Read through the
-    // unchecked accessor, so the route never depends on this fiber's inject list.
-    const connection = ctx.get('connection')
-    if (connection === undefined) {
-      response.writeHead(503)
-      response.end()
-      return
-    }
-    const rejection = connection.requestRejection(request)
-    if (rejection !== undefined) {
-      response.writeHead(rejection)
-      response.end()
-      return
-    }
-    return handler(request, response)
-  }
-
+  // transport, and the event stream the browser channel pushes through. Since
+  // DSH 0.3 routes default to `required` admission, which verifies the browser
+  // Cookie and the Host/Origin fence in Connection; declaring it explicitly
+  // keeps the protection visible at the registration. A profile without a web
+  // server (headless) simply has no page.
   const eventsRoute = (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405)
@@ -160,8 +143,12 @@ export async function apply(ctx) {
   ctx.inject(['webServer'], (scoped) => {
     const rpcRoute = createRpcRoute(controller, ctx.logger)
     scoped.effect(() => {
-      const disposeRpc = scoped.webServer.register({ kind: 'exact', path: RPC_PATH, handler: fence(rpcRoute) })
-      const disposeEvents = scoped.webServer.register({ kind: 'exact', path: EVENTS_PATH, handler: fence(eventsRoute) })
+      const disposeRpc = scoped.webServer.register({
+        kind: 'exact', path: RPC_PATH, auth: 'required', handler: rpcRoute,
+      })
+      const disposeEvents = scoped.webServer.register({
+        kind: 'exact', path: EVENTS_PATH, auth: 'required', handler: eventsRoute,
+      })
       return () => {
         disposeRpc()
         disposeEvents()

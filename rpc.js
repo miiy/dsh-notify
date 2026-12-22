@@ -6,9 +6,9 @@
  * goes through; `createRpcRoute` wraps that dispatch in one POST route. Results
  * use one envelope — `{ ok: true, value }` or `{ ok: false, error: { message } }`.
  *
- * The route is mounted by the plugin and fenced by the caller with the
- * Connection's admission check, so it never depends on `connection.rpc.handle`,
- * which throws outside the connection plugin's own scope on dsh 0.2.x.
+ * The route is mounted by the plugin with WebServer's `required` admission, so
+ * Connection verifies the browser Cookie and Host/Origin fence before dispatch.
+ * It never depends on `connection.rpc.handle`.
  */
 
 /** Absolute path the settings page posts to. */
