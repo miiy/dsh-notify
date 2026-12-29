@@ -1,6 +1,6 @@
 {
   "name": "dsh-notify",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "description": "Notifications for DeepSeek Harness: desktop toast, browser tab, ntfy push and Feishu bot, on turn end, approval and question.",
   "icon": "./icon.svg",
@@ -38,7 +38,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": ">=0.4.0-rc.1"
   },
   "keywords": [
     "dsh",
